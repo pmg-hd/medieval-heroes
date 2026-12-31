@@ -4,6 +4,7 @@ use super::*;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Brain {
+    pub(super) opponent: Option<usize>,
     next_think: f32,
     direction: Vec2,
 }
@@ -11,6 +12,7 @@ pub(super) struct Brain {
 impl Brain {
     pub(super) fn new(delay: f32) -> Self {
         Self {
+            opponent: None,
             next_think: delay * 0.36,
             direction: Vec2::ZERO,
         }
@@ -51,6 +53,7 @@ impl Game {
             let opponent = self.preferred_opponent(i);
             let bearing = self.steer(i, order, opponent);
             self.heroes[i].brain = Brain {
+                opponent,
                 next_think: self.time + delay,
                 direction: bearing,
             };
@@ -99,7 +102,13 @@ impl Game {
         } else {
             (away.pos - ally.pos).normalize_or(Vec2::X * side)
         };
-        let behind = if escort { 2. } else { 5. };
+        // Lead a running carrier so a planted heal can finish without
+        // losing the group on the long return leg.
+        let behind = if escort {
+            2. - ally.vel.length() * 1.20
+        } else {
+            5.
+        };
         let offset = ally.pos - heading * behind + heading.perp() * lateral * 2.6;
         // Do not aim through the partition or stand in the pickup circle.
         // Approach the leader's lane until there is a clear healing line.
@@ -127,8 +136,8 @@ impl Game {
         // The runner turns towards the quiet bank instead of running back through
         // midfield. At home they stay inside scoring distance until recovery.
         if away.carrier == Some(i) {
-            return Order::run(if x > -22.0 && x < 55.0 {
-                Vec2::new(-29.0, 21.0) * side
+            return Order::run(if x > -56.0 && x < 121.0 {
+                Vec2::new(-70.0, 48.0) * side
             } else {
                 own.home
             });
@@ -167,8 +176,8 @@ impl Game {
             0 | 7 => Order::defend(Vec2::new(-6.0, if seat == 0 { 5.0 } else { -5.0 }) * side),
             1..=3 => {
                 // Flanking party commits to the flag even under pressure.
-                let destination = if x < 19.0 {
-                    Vec2::new(26.0, 26.0) * side + formation
+                let destination = if x < 48.0 {
+                    Vec2::new(65.0, 50.0) * side + formation
                 } else {
                     away.pos
                 };
@@ -195,7 +204,7 @@ impl Game {
             _ => {
                 // The reserve reinforces a threatened home first, then rotates
                 // among unsecured positions. Staggering the waves breaks mirrors.
-                let wave = (self.tick as usize / (TICK_RATE as usize * 24) + h.team * 2) % 4;
+                let wave = (self.tick as usize / (TICK_RATE as usize * 50) + h.team * 2) % 4;
                 let objectives = [flank, 2, 4 - flank, 4 - home];
                 if self.bases[home].contested || self.bases[home].owner == Some(1 - h.team) {
                     home
@@ -507,12 +516,12 @@ impl Game {
                 } else if ready(1) && sight && gap <= ranges[1] && self.need_heal(runner) > 0.14 {
                     (1, Some(runner))
                 } else if ready(4)
-                    && (gap > 14. || h.frozen > 0.)
+                    && (gap > 10. || h.frozen > 0.)
                     && dir.length_squared() > 0.7
                     && h.mana >= 32.
                 {
                     (4, None)
-                } else if gap > 12. || !sight || self.burning(i) {
+                } else if gap > 8. || !sight || self.burning(i) {
                     return;
                 } else {
                     self.support_cast(i, dist, opponent, true)

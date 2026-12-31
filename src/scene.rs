@@ -110,9 +110,10 @@ impl View {
             for i in 1..=28 {
                 let point = t + ideal * (distance * i as f32 / 28.);
                 let p = vec2(point.x, point.z);
-                let blocked = (g.mode == Mode::Bases && p.x.abs() > 61.6)
+                let blocked = (g.mode == Mode::Bases
+                    && p.x.abs() > crate::world::GARDEN_LIMIT.x + 1.6)
                     || world::keep::blocked(g.mode, p)
-                    || p.y.abs() > 39.6
+                    || p.y.abs() > crate::world::bounds(g.mode).y + 1.6
                     || world::obstacles(g.mode)
                         .iter()
                         .any(|&(x, z, r)| p.distance_squared(vec2(x, z)) < (r + 0.22).powi(2));
@@ -154,7 +155,7 @@ impl View {
     }
 }
 
-// A persistent 3 texel/metre field. The four channels store bent blades,
+// A persistent 2 texel/metre field. The four channels store bent blades,
 // scorched roots, embers and the pressure of a fallen body.
 pub struct Tracks {
     pub data: Vec<u8>,
@@ -163,7 +164,7 @@ pub struct Tracks {
 impl Default for Tracks {
     fn default() -> Self {
         Self {
-            data: vec![0; 576 * 240 * 4],
+            data: vec![0; 704 * 480 * 4],
             clock: 0.,
         }
     }
@@ -173,14 +174,14 @@ impl Tracks {
         self.imprint(p, radius, burn, 0.);
     }
     fn imprint(&mut self, p: Vec2, radius: f32, burn: bool, pressure: f32) {
-        let center = (p + vec2(96., 40.)) * 3.;
-        let r = (radius * 3.).ceil() as i32;
-        for y in (center.y as i32 - r).max(0)..=(center.y as i32 + r).min(239) {
-            for x in (center.x as i32 - r).max(0)..=(center.x as i32 + r).min(575) {
-                let fall = (1. - (vec2(x as f32, y as f32) + 0.5).distance(center) / (radius * 3.))
+        let center = (p + vec2(176., 120.)) * 2.;
+        let r = (radius * 2.).ceil() as i32;
+        for y in (center.y as i32 - r).max(0)..=(center.y as i32 + r).min(479) {
+            for x in (center.x as i32 - r).max(0)..=(center.x as i32 + r).min(703) {
+                let fall = (1. - (vec2(x as f32, y as f32) + 0.5).distance(center) / (radius * 2.))
                     .clamp(0., 1.);
                 let k = (fall * 580.).min(255.) as u8;
-                let o = ((y * 576 + x) * 4) as usize;
+                let o = ((y * 704 + x) * 4) as usize;
                 if burn {
                     self.data[o + 1] = self.data[o + 1].max(k);
                     self.data[o + 2] = self.data[o + 2].max(k);
@@ -460,13 +461,17 @@ pub fn actors(m: &mut Mesh, v: &View, cam: &Camera, g: &Game, s: &Settings) {
                 slot: i,
                 velocity: h.vel,
                 jump,
-                ability: h.cast_bar.map_or(h.last_slot, |c| c.slot),
+                ability: if h.swing > 0. {
+                    5
+                } else {
+                    h.cast_bar.map_or(h.last_slot, |c| c.slot)
+                },
                 charge: h.cast_bar.map(|c| 1. - c.remaining / c.duration),
                 fire: h.spec == Spec::Fire,
                 time: v.time + i as f32 * 0.87,
                 stride: h.stride,
                 speed: (h.vel.length() / 6.).min(1.),
-                cast: h.cast,
+                cast: h.cast.max(h.swing),
                 hit: h.hit,
                 rush_pose: h.rush_pose,
                 team: h.team as u8,
@@ -641,7 +646,7 @@ mod tests {
         let g = Game::new(Mode::Flags, Class::Mage, Difficulty::Normal, 1);
         field.imprint(Vec2::ZERO, 0.6, false, 1.);
         field.stamp(Vec2::ZERO, 4.5, true);
-        let i = (120 * 576 + 288) * 4;
+        let i = (240 * 704 + 352) * 4;
         assert!(field.data[i] > 0 && field.data[i + 3] > 0);
         field.update(2., &g, false);
         assert_eq!(field.data[i], 0);

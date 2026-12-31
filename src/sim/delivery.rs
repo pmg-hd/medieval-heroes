@@ -317,7 +317,12 @@ impl Game {
             0.40 + self.heroes[source].skill * 0.56
         };
         let t = &mut self.heroes[target];
-        let actual = (amount * power).round().min(t.max_hp - t.hp);
+        let received = if self.flags[1 - t.team].carrier == Some(target) {
+            0.61
+        } else {
+            1.
+        };
+        let actual = (amount * power * received).round().min(t.max_hp - t.hp);
         t.hp += actual;
         self.heroes[source].healing += actual.round() as u32;
         if source != target {
@@ -340,7 +345,13 @@ impl Game {
         } else {
             0.33 + self.heroes[source].skill * 0.52
         };
-        let shield = if h.shield > 0.0 { 0.40 } else { 1.0 };
+        let shield = if h.shield <= 0.0 {
+            1.
+        } else if self.flags[1 - h.team].carrier == Some(target) {
+            0.70
+        } else {
+            0.40
+        };
         let flag = &self.flags[1 - h.team];
         let power = if flag.carrier == Some(target) {
             power * if source == 0 { 0.80 } else { 0.54 }
@@ -348,7 +359,7 @@ impl Game {
             power
         };
         let exposed = if flag.carrier == Some(target) && !self.flags[h.team].at_home() {
-            1.0 + ((self.time - flag.taken_at - 34.0) * 0.10).clamp(0.0, 3.0)
+            1.0 + ((self.time - flag.taken_at - 62.0) * 0.10).clamp(0.0, 3.0)
         } else {
             1.0
         };
@@ -392,6 +403,9 @@ impl Game {
         t.revive_tick = (self.tick + 2 * TICK_RATE).div_ceil(wave) * wave;
         t.respawn = (t.revive_tick - self.tick) as f32 / TICK_RATE as f32;
         t.cast = 0.0;
+        t.swing = 0.;
+        t.swing_target = None;
+        t.next_swing = 0.;
         t.cast_bar = None;
         t.charge = None;
         t.impulse = None;

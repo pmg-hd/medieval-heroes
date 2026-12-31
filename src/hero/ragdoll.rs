@@ -290,7 +290,9 @@ impl Fall {
         // Projection under simultaneous contacts must not add kinetic energy.
         // Reduce angular bounce when the trunk is supported by the ground.
         let supported = [0, 1, 2, HEAD].iter().any(|&i| x[i].y < surface[i] + 0.008);
-        let damping = if supported { 0.90 } else { 0.997 };
+        // Increase friction once the body has landed on a sloping bank.
+        let rest = ((self.tick as f32 * DT - 1.25) / 1.25).clamp(0., 1.);
+        let damping = if supported { 0.90 - rest * 0.62 } else { 0.997 };
         let correction = (kinetic / energy(&self.velocity).max(1e-6)).sqrt().min(1.);
         for v in &mut self.velocity[..WEAPON] {
             *v *= damping * correction;

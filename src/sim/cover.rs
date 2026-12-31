@@ -1,6 +1,6 @@
 //! Horizontal combat traces use the visible solid core at chest height.
 //! Walking colliders include broad bases and root flares that would block
-//! clear shots around the edges. Grass, foliage and terrain never block casts.
+//! clear shots around the edges. Grass and foliage never block casts.
 use super::*;
 use std::sync::LazyLock;
 
@@ -20,7 +20,8 @@ fn solids(mode: Mode) -> Vec<Cover> {
                 0..12 if radius >= 0.64 => 0.46,  // substantial trunks
                 12..16 if radius >= 1.28 => 0.46, // tall crags
                 16..20 => 0.48,                   // stone lantern columns
-                20.. => match (i - 20) % 12 {
+                20.. if i < crate::world::field(mode).len() => 0.46,
+                20.. => match (i - crate::world::field(mode).len()) % 12 {
                     0 | 2 => 0.64,    // gate posts
                     1 | 3 => 0.57,    // memorial arch supports
                     _ => return None, // low stones, altar and cypresses
@@ -78,6 +79,21 @@ pub(super) fn obstruction(mode: Mode, from: Vec2, to: Vec2) -> Option<Vec2> {
 impl Game {
     /// The same test drives targeting, windups, AI choices and projectile flight.
     pub fn line_of_sight(&self, from: Vec2, to: Vec2) -> bool {
-        obstruction(self.mode, from, to).is_none()
+        self.visible_from(from, crate::world::ground(self.mode, from) + 1.16, to)
+    }
+    pub fn visible_from(&self, from: Vec2, a: f32, to: Vec2) -> bool {
+        if obstruction(self.mode, from, to).is_some() {
+            return false;
+        }
+        let steps = (from.distance(to) / 2.5) as usize;
+        if steps < 2 {
+            return true;
+        }
+        let ground = |p| crate::world::ground(self.mode, p);
+        let b = ground(to) + 1.16;
+        (1..steps).all(|i| {
+            let t = i as f32 / steps as f32;
+            ground(from.lerp(to, t)) < a + (b - a) * t
+        })
     }
 }

@@ -17,6 +17,22 @@ mod terrain;
 #[cfg(test)]
 mod tests;
 
+pub const GARDEN_LIMIT: Vec2 = vec2(145., 112.);
+pub const BASE_SITES: [Vec2; 5] = [
+    vec2(-96., 0.),
+    vec2(-16., -86.),
+    Vec2::ZERO,
+    vec2(16., 86.),
+    vec2(96., 0.),
+];
+pub fn bounds(mode: Mode) -> Vec2 {
+    if mode == Mode::Flags {
+        vec2(137., 78.)
+    } else {
+        GARDEN_LIMIT
+    }
+}
+
 pub const WATER: f32 = 0.0;
 
 /// Collision trunks, outcrops, columns and memorials. Each tuple is (x, z, radius).
@@ -31,7 +47,7 @@ pub fn obstacles(mode: Mode) -> &'static [(f32, f32, f32)] {
     }
 }
 
-fn field(mode: Mode) -> &'static [(f32, f32, f32)] {
+pub(crate) fn field(mode: Mode) -> &'static [(f32, f32, f32)] {
     match mode {
         Mode::Flags => &[
             (-44., -21., 0.67),
@@ -54,6 +70,30 @@ fn field(mode: Mode) -> &'static [(f32, f32, f32)] {
             (49., -23.5, 0.88),
             (-51., 10., 0.88),
             (51., -10., 0.88),
+            (-67., -16., 0.68),
+            (67., 16., 0.68),
+            (-72., -21., 0.68),
+            (72., 21., 0.68),
+            (-88., 21., 0.68),
+            (88., -21., 0.68),
+            (-93., 17., 0.68),
+            (93., -17., 0.68),
+            (-113., -29., 0.68),
+            (113., 29., 0.68),
+            (-118., 40., 0.68),
+            (118., -40., 0.68),
+            (-75., 51., 0.68),
+            (75., -51., 0.68),
+            (-46., -57., 0.68),
+            (46., 57., 0.68),
+            (-18., 64., 0.68),
+            (18., -64., 0.68),
+            (-99., -52., 0.68),
+            (99., 52., 0.68),
+            (-29., 44., 0.68),
+            (29., -44., 0.68),
+            (-66., -68., 0.68),
+            (66., 68., 0.68),
         ],
         Mode::Bases => &[
             (-48., -22., 0.75),
@@ -76,6 +116,30 @@ fn field(mode: Mode) -> &'static [(f32, f32, f32)] {
             (12., -24., 0.83),
             (-43., -8., 0.83),
             (43., 8., 0.83),
+            (-73., -19., 0.68),
+            (73., 19., 0.68),
+            (-80., -24., 0.68),
+            (80., 24., 0.68),
+            (-87., 23., 0.68),
+            (87., -23., 0.68),
+            (-99., 39., 0.68),
+            (99., -39., 0.68),
+            (-112., -45., 0.68),
+            (112., 45., 0.68),
+            (-65., 72., 0.68),
+            (65., -72., 0.68),
+            (-78., -79., 0.68),
+            (78., 79., 0.68),
+            (-35., -68., 0.68),
+            (35., 68., 0.68),
+            (-6., 64., 0.68),
+            (6., -64., 0.68),
+            (-51., -94., 0.68),
+            (51., 94., 0.68),
+            (-31., 84., 0.68),
+            (31., -84., 0.68),
+            (-105., 89., 0.68),
+            (105., -89., 0.68),
         ],
     }
 }
@@ -88,7 +152,7 @@ fn fade(a: f32, b: f32, v: f32) -> f32 {
 /// Ground level, including the bed of any ford. Maximum playable depth is 25 cm.
 pub fn ground(mode: Mode, pos: Vec2) -> f32 {
     let h = terrain_height(mode, pos);
-    if pos.x.abs() > 43. && (pos.y.abs() - 13.).abs() < 9. {
+    if pos.x.abs() > 120. && (pos.y.abs() - 13.).abs() < 9. {
         let center = memorial::center(pos);
         let d = pos.distance(center);
         if d < 8.8 {
@@ -105,21 +169,28 @@ fn terrain_height(mode: Mode, pos: Vec2) -> f32 {
     match mode {
         Mode::Flags => {
             let river = (x - 4.4 * (z * 0.137).sin()).abs();
-            let bank = fade(1.5, 10.5, river);
+            let bank = fade(1.5, 12.5, river);
             let upland = fade(10., 47., x.abs());
-            let meadows = fade(2., 15., z.abs());
+            let meadows = fade(2., 24., z.abs());
             let ridges = (x * 0.16 + z * 0.12).cos() * 0.65 + (z * 0.27).cos() * 0.33;
             let h = -0.23
                 + 0.13 * (z * 0.18).cos().powi(8)
                 + bank * (1.13 + upland * 1.45 + meadows * (1.0 + ridges) + ripple);
-            h + (2.7 - h) * fade(40., 55., x.abs())
+            let hills = fade(40., 70., x.abs())
+                * (1. + meadows * (3.3 + 2.1 * (x * 0.084 - z * 0.07).cos()));
+            let h = h + hills;
+            h + (2.7 - h) * fade(94., 127., x.abs())
         }
         Mode::Bases => {
-            let lakes = (vec2(x.abs(), z.abs()) - vec2(21., 13.)) * vec2(1.12, 0.84);
-            let bank = fade(2.4, 12.5, lakes.length() + ripple * 2.);
-            let hill = 1.5 * (1. - fade(3., 17., pos.length()));
-            let heights = 0.97 * fade(15., 28., z.abs()) + 1.1 * fade(28., 50., x.abs());
-            -0.25 + bank * (1.23 + hill + heights + ripple + 0.37 * (x * 0.14 - z * 0.18).cos())
+            let basin = pos.abs().distance(vec2(49., 25.));
+            let bank = fade(5., 22., basin);
+            let mesa = 1. - fade(10., 82., pos.distance(BASE_SITES[3] * z.signum()));
+            let hill = 1. - fade(9., 51., pos.abs().distance(BASE_SITES[4]));
+            let center = 1. - fade(8., 32., pos.length());
+            -0.25
+                + 22. * mesa
+                + bank
+                    * (1.6 + 7. * hill + 3. * center + ripple + 0.37 * (x * 0.14 - z * 0.18).cos())
         }
     }
 }

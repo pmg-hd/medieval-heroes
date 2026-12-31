@@ -93,14 +93,23 @@ impl Canvas {
             goal.col,
             format!("{:.0} m    ·    {}", d.length(), self.lang.map(g.mode)),
         );
-        self.keycap(center(x - 2., y + 56., 43., 24.), "Tab", FAINT);
+        let support = g.heroes[0].class == Class::Priest;
+        self.keycap(
+            center(x - 2., y + 56., if support { 78. } else { 43. }, 24.),
+            if support { "Ctrl+Tab" } else { "Tab" },
+            FAINT,
+        );
         self.text(
-            x + 29.,
+            x + if support { 48. } else { 29. },
             y + 56.,
             L,
             14.,
             IVORY,
-            self.lang.t("Cycle enemies"),
+            if support {
+                self.lang.t("Cycle allies")
+            } else {
+                self.lang.t("Cycle enemies")
+            },
         );
     }
     pub(super) fn radar(&self, g: &Game, cam: &crate::Camera) {
@@ -109,28 +118,28 @@ impl Canvas {
         self.p.rect_filled(r, 18, dark(206));
         self.p
             .rect_stroke(r, 18, (1., faded(IVORY, 0.38)), StrokeKind::Inside);
-        let point = |p: Vec2| o + vec2(p.x, p.y) * if g.mode == Mode::Flags { 1.17 } else { 1.68 };
+        let point = |p: Vec2| o + vec2(p.x, p.y) * if g.mode == Mode::Flags { 0.63 } else { 0.60 };
         // The main route passes through the heart of both maps. Draw its
         // branches beneath the markers, including the valley's river crossing.
         let lane = faded(GOLD, 0.19);
         self.line(
-            point(Vec2::new(-49., 0.)),
-            point(Vec2::new(49., 0.)),
+            point(Vec2::new(-126., 0.)),
+            point(Vec2::new(126., 0.)),
             4.,
             lane,
         );
         if g.mode == Mode::Flags {
             for side in [-1., 1.] {
                 for z in [-8., 8.] {
-                    let a = point(Vec2::new(48. * side, 0.));
-                    let b = point(Vec2::new(58. * side, z));
-                    let c = point(Vec2::new(82. * side, z));
+                    let a = point(Vec2::new(125. * side, 0.));
+                    let b = point(Vec2::new(135. * side, z));
+                    let c = point(Vec2::new(159. * side, z));
                     self.line(a, b, 3., lane);
                     self.line(b, c, 5., faded(GOLD, 0.4));
-                    self.line(c, point(Vec2::new(86. * side, 0.)), 4., lane);
+                    self.line(c, point(Vec2::new(163. * side, 0.)), 4., lane);
                 }
             }
-            let river = (-19..=19)
+            let river = (-39..=39)
                 .map(|j| {
                     let z = j as f32 * 2.;
                     point(Vec2::new(4.4 * (z * 0.137).sin(), z))
@@ -142,7 +151,7 @@ impl Canvas {
                 let branch = (-12..=12)
                     .map(|j| {
                         let u = j as f32 / 12.;
-                        point(Vec2::new(48. * u, side * 24. * (1. - u * u)))
+                        point(Vec2::new(125. * u, side * 52. * (1. - u * u)))
                     })
                     .collect();
                 self.p.add(egui::Shape::line(branch, (2., lane)));
@@ -154,18 +163,18 @@ impl Canvas {
                 }
             }
         }
-        for x in [-40., -20., 0., 20., 40.] {
+        for x in [-100., -50., 0., 50., 100.] {
             self.line(
-                point(Vec2::new(x, -36.)),
-                point(Vec2::new(x, 36.)),
+                point(Vec2::new(x, -78.)),
+                point(Vec2::new(x, 78.)),
                 1.,
                 faded(FAINT, 0.10),
             );
         }
-        for y in [-20., 0., 20.] {
+        for y in [-50., 0., 50.] {
             self.line(
-                point(Vec2::new(-57., y)),
-                point(Vec2::new(57., y)),
+                point(Vec2::new(-136., y)),
+                point(Vec2::new(136., y)),
                 1.,
                 faded(FAINT, 0.10),
             );

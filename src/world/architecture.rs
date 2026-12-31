@@ -322,7 +322,7 @@ impl Arena {
 
     fn stronghold(&mut self, side: f32) {
         let crest = team(side);
-        let at = |x: f32, z: f32| vec3(x * side, 2.7, z);
+        let at = |x: f32, z: f32| vec3((x + 77.) * side, 2.7, z);
         let mut block = |x, z, h, dx, dy, dz, tint| {
             self.mesh.box3(
                 at(x, z) + y(h),
@@ -374,7 +374,7 @@ impl Arena {
         for sign in [-1., 1.] {
             let z = sign * 14.18;
             self.wall(at(60.3, z), at(93., z), 6.7);
-            self.wall(at(61.55, z), at(61.55, sign * 41.), 6.4);
+            self.wall(at(61.55, z), at(61.55, sign * 81.), 6.4);
             self.spire(at(62.5, sign * 16.3), 2.86, crest);
             self.spire(at(63., sign * 32.), 3.6, crest);
             self.spire(back + Vec3::Z * z, 3.45, crest);
@@ -407,7 +407,7 @@ impl Arena {
             }
             self.pennant(at(91., sign * 4.7) + y(3.82), 1.46, crest.cloth);
         }
-        let court = at(keep::FLAG, 0.);
+        let court = at(keep::FLAG - 77., 0.);
         for (radius, tint) in [
             (5.3, crest.roof),
             (4.9, GOLD),
@@ -529,7 +529,7 @@ impl Arena {
 
     fn observatory(&mut self, side: f32) {
         // Interrupted arcades give the two approaches different silhouettes.
-        let wall = vec3(0., 2., side * 45.);
+        let wall = vec3(16. * side, 13., side * 121.);
         for i in -4..=4 {
             let foot = wall + Vec3::X * (i as f32 * side * 13.);
             let intact = !matches!(i, -3 | 3);
@@ -555,7 +555,7 @@ impl Arena {
             }
         }
         self.medallion(wall + y(22.4), Vec3::X, 5.26, 0xffedbb);
-        let temple = vec3(side * 69., 2., 0.);
+        let temple = vec3(side * 154., 2., 0.);
         for i in -3..=3 {
             let p = temple + Vec3::Z * (i as f32 * 11.);
             let height = if i == 0 { 16. } else { 9. };

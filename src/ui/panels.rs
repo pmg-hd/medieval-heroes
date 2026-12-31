@@ -370,7 +370,7 @@ impl Canvas {
             ("W A S D", l.t("Move")),
             (l.t("Right drag"), l.t("Rotate camera")),
             (l.t("Wheel"), l.t("Zoom")),
-            ("Tab", l.t("Cycle enemies")),
+            ("Tab / Ctrl+Tab", l.t("Enemies / Allies (priest)")),
             (l.t("Left click"), l.t("Select ally or enemy")),
             ("F1", l.t("Target yourself")),
             ("1  2  3  4", l.t("Use skill · hold to repeat")),
@@ -422,7 +422,7 @@ impl Canvas {
             (
                 l.t("Battle tips"),
                 [
-                    l.t("You are on the blue team. Matches last up to 10 min."),
+                    l.t("Blue team · Flags 15 min / Bases 10 min"),
                     l.t("Stand still until your spell finishes casting."),
                     l.t("A wave revives allies at your graveyard every 12 s."),
                 ],

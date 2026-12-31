@@ -32,7 +32,7 @@ struct Point {
 };
 
 fn track(p: vec3f) -> vec4f {
-    return textureLoad(tracks, vec2i((p.xz+vec2f(96,40))*3.), 0);
+    return textureLoad(tracks, vec2i((p.xz+vec2f(176,120))*2.), 0);
 }
 fn vertex_data(v: Point) -> Surface {
     var p=v.p;

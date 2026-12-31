@@ -214,7 +214,8 @@ fn idle_player_hears_live_bots_at_a_distance_and_without_music_or_ambient() {
     let mut right = 0.;
     let mut actual_hits = 0;
     let mut pcm = [0.; 800];
-    for tick in 0..60 * 24 {
+    // Allow the first assault to reach the distant home keep.
+    for tick in 0..60 * 70 {
         let t = g.time;
         g.step(1. / 60., Input::default());
         m.simulate(&g, &Camera::default(), t, 0.);

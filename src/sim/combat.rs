@@ -39,9 +39,9 @@ impl Hero {
     pub fn cast_times(&self) -> [f32; 5] {
         match (self.class, self.spec) {
             (Class::Warrior, _) => [0.28, 0.18, 0.36, 0.0, 0.0],
-            (Class::Mage, Spec::Frost) => [1.4, 0.0, 0.32, 0.0, 0.0],
-            (Class::Mage, Spec::Fire) => [1.4, 0.5, 0.32, 0.0, 0.0],
-            (Class::Priest, _) => [0.65, 0.90, 0.36, 0.0, 0.0],
+            (Class::Mage, Spec::Frost) => [1.4, 0.0, 0.0, 0.0, 0.0],
+            (Class::Mage, Spec::Fire) => [1.4, 0.5, 0.0, 0.0, 0.0],
+            (Class::Priest, _) => [0.65, 0.90, 0.0, 0.0, 0.0],
         }
     }
 
@@ -168,6 +168,8 @@ impl Game {
         }
         let h = &mut self.heroes[i];
         h.last_slot = slot;
+        h.swing = 0.;
+        h.swing_target = None;
         h.last_combat = self.time;
         if duration > 0.0 {
             h.cast_bar = Some(cast);
@@ -363,5 +365,59 @@ impl Game {
             _ => unreachable!(),
         };
         self.effect(i, kind, from, to, duration, amount);
+    }
+}
+
+impl Game {
+    /// A basic attack has its own clock. Spells always have priority.
+    /// Commit to one opponent and recheck contact on the impact frame.
+    pub(super) fn weapon_swing(&mut self, i: usize, selected: Option<usize>) {
+        let h = &self.heroes[i];
+        if !h.alive() {
+            return;
+        }
+        if h.stun > 0. || h.cast_bar.is_some() || h.rushing() {
+            self.heroes[i].swing = 0.;
+            return;
+        }
+        let sword = h.class == Class::Warrior;
+        let previous = h.swing;
+        let remaining = (previous - DT / 0.62).max(0.);
+        let impact = previous > 0.55 && remaining <= 0.55;
+        let start = previous == 0. && self.time >= h.next_swing && h.cast <= 0.;
+        let committed = h.swing_target;
+        self.heroes[i].swing = remaining;
+        if !start && remaining == 0. {
+            return;
+        }
+        let Some(j) = selected.filter(|&j| start || committed == Some(j)) else {
+            return;
+        };
+        let h = &self.heroes[i];
+        let t = &self.heroes[j];
+        let (from, to) = (h.pos, t.pos);
+        if t.team == h.team
+            || !t.alive()
+            || from.distance_squared(to) > 2.75 * 2.75
+            || (crate::world::ground(self.mode, from) - crate::world::ground(self.mode, to)).abs()
+                > 1.75
+            || !self.line_of_sight(from, to)
+        {
+            return;
+        }
+        let h = &mut self.heroes[i];
+        if start {
+            h.swing_target = Some(j);
+            h.swing = 1.;
+            h.next_swing = self.time + if sword { 1.85 } else { 2.15 };
+        }
+        if start || remaining > 0.35 {
+            h.face(to - from);
+        }
+        if impact {
+            h.last_combat = self.time;
+            let hit = self.damage(i, j, if sword { 15. } else { 10. });
+            self.effect(i, Fx::Slash, from, to, 0.24, -hit);
+        }
     }
 }

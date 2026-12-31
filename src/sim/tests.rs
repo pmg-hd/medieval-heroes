@@ -25,7 +25,7 @@ fn pre_match_locks_everyone_and_preserves_the_entire_clock() {
     assert!((g.countdown - 1.0).abs() < 0.001);
     g.step(1.0, actions);
     assert_eq!(g.countdown, 0.0);
-    assert_eq!(g.remaining, MATCH_SECONDS);
+    assert_eq!(g.remaining, g.mode.seconds());
     assert_eq!(g.time, 0.0);
     for (before, now) in roster.iter().zip(&g.heroes) {
         assert_eq!(before.pos, now.pos);
@@ -224,7 +224,8 @@ fn blink_dash_and_movement_respect_map_boundaries_and_colliders() {
     assert!(g.damage(10, 0, 20.) > 0);
     g.step(0.4, Input::default());
     assert!(g.heroes[0].pos.x > 3.0);
-    g.heroes[0].pos = LIMIT - Vec2::ONE;
+    let limit = crate::world::bounds(g.mode);
+    g.heroes[0].pos = limit - Vec2::ONE;
     g.step(
         1.0,
         Input {
@@ -232,7 +233,7 @@ fn blink_dash_and_movement_respect_map_boundaries_and_colliders() {
             ..Default::default()
         },
     );
-    assert!(g.heroes[0].pos.abs_diff_eq(LIMIT, 0.0001));
+    assert!(g.heroes[0].pos.abs_diff_eq(limit, 0.0001));
 }
 
 #[test]
@@ -352,7 +353,7 @@ fn contest_freezes_control_and_a_takeover_must_first_neutralize() {
 fn timeout_tiebreak_and_match_end_are_final() {
     for (score, winner) in [([1, 1], None), ([1, 2], Some(1)), ([2, 0], Some(0))] {
         let mut g = quiet_match(Mode::Flags, Class::Priest);
-        g.tick = MATCH_SECONDS as u32 * TICK_RATE - 1;
+        g.tick = g.mode.seconds() as u32 * TICK_RATE - 1;
         g.score = score;
         g.step(2.0, Input::default());
         assert!(g.finished);
@@ -375,7 +376,7 @@ fn rendering_cadence_does_not_change_simulation_or_trap_bots_behind_idle_player(
     let mut g = Game::new(Mode::Flags, Class::Mage, Difficulty::Normal, 2);
     let mut reference = g.clone();
     g.step(5.0 + COUNTDOWN_SECONDS, Input::default());
-    assert!(g.heroes[5].pos.x > -37.0);
+    assert!(g.heroes[5].pos.x > -114.0);
     g.step(55.0, Input::default());
     for _ in 0..7800 {
         reference.step(1.0 / 120.0, Input::default());
@@ -396,12 +397,12 @@ fn autonomous_teams_complete_both_objectives_in_live_matches() {
             .enumerate()
         {
             let mut g = Game::new(mode, Class::Warrior, difficulty, seed as u64);
-            g.step(MATCH_SECONDS + COUNTDOWN_SECONDS, Input::default());
+            g.step(g.mode.seconds() + COUNTDOWN_SECONDS, Input::default());
             assert!(g.finished);
             assert!(g.score.into_iter().all(|s| s <= mode.goal()));
             if g.score.contains(&mode.goal()) {
                 score_wins += 1;
-                assert!(g.time <= MATCH_SECONDS);
+                assert!(g.time <= g.mode.seconds());
             }
             assert!(g.heroes.iter().any(|h| h.healing > 0));
             assert!(g.heroes.iter().any(|h| h.assists > 0));
@@ -410,7 +411,7 @@ fn autonomous_teams_complete_both_objectives_in_live_matches() {
                     && h.pos
                         .abs()
                         .cmple(if mode == Mode::Flags {
-                            Vec2::new(92., 38.)
+                            Vec2::new(169., 78.)
                         } else {
                             LIMIT
                         })
@@ -555,27 +556,28 @@ fn scripted_turn(g: &mut Game) {
 }
 
 #[test]
-#[ignore = "Full 840-match balance sweep. Run explicitly when tuning combat or encounters."]
+#[ignore = "Full 1440-match balance sweep. Run explicitly when tuning combat or encounters."]
 fn scripted_balance_trials() {
-    for mode in [Mode::Flags, Mode::Bases] {
-        for (class, spec) in [
-            (Class::Warrior, Spec::Frost),
-            (Class::Mage, Spec::Frost),
-            (Class::Mage, Spec::Fire),
-            (Class::Priest, Spec::Frost),
-        ] {
-            for difficulty in [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard] {
+    std::thread::scope(|scope| {
+        for mode in [Mode::Flags, Mode::Bases] {
+            for (class, spec) in [
+                (Class::Warrior, Spec::Frost),
+                (Class::Mage, Spec::Frost),
+                (Class::Mage, Spec::Fire),
+                (Class::Priest, Spec::Frost),
+            ] {
+                scope.spawn(move ||{ for difficulty in [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard] {
                 let (mut wins, mut draws, mut timeouts, mut duration) = (0, 0, 0, 0.0);
                 let mut active = 0.;
                 let mut allies = 0;
                 let mut low = 0.;
                 let mut heals = 0;
                 let mut deaths = 0;
-                let seeds = if mode == Mode::Flags { 60 } else { 10 };
+                let seeds = 60;
                 for seed in 0..seeds {
                     let mut g = Game::new_with_spec(mode, class, difficulty, seed, spec);
                     g.step(COUNTDOWN_SECONDS, Input::default());
-                    for _ in 0..=3000 {
+                    for _ in 0..=(g.mode.seconds()*5.) as u32 {
                         if g.finished {
                             break;
                         }
@@ -617,9 +619,10 @@ fn scripted_balance_trials() {
                     "{mode:?} {class:?}{specialization} {difficulty:?} | {wins} wins | {draws} draws | {timeouts} timeouts | {:.0}s mean | {heals} healed | {allies} allies | {low:.0}s low | {active:.0}s active | {deaths} deaths",
                     duration / seeds as f32
                 );
+            }});
             }
         }
-    }
+    });
 }
 
 fn casting_mage(spec: Spec) -> Game {
@@ -757,7 +760,7 @@ fn a_frozen_runner_cannot_move_until_shattered_or_rescued_by_ice_dash() {
     g.heroes[10].pos = Vec2::X * 5.0;
     g.use_skill(0, 2, None, Vec2::ZERO).unwrap();
     g.step(0.7, Input::default());
-    assert!(g.heroes[10].frozen > 2.0);
+    assert!(g.heroes[10].frozen > 1.8);
     let original = g.heroes[10].pos;
     g.move_hero(10, Vec2::X);
     assert_eq!(g.heroes[10].pos, original);
@@ -884,7 +887,7 @@ fn fast_display_preserves_a_tapped_spell_over_a_held_primary() {
         },
     );
     g.step(DT * 0.5, primary);
-    assert_eq!(g.heroes[0].cast_bar.unwrap().slot, 2);
+    assert!(g.heroes[0].cast_bar.is_none() && g.heroes[0].cd[2] > 0.);
 }
 
 #[test]
@@ -927,7 +930,7 @@ fn priest_projectiles_deliver_healing_and_damage_only_when_they_arrive() {
 }
 
 #[test]
-fn cover_uses_solid_cores_and_ignores_small_vegetation_low_rocks_and_terrain() {
+fn cover_uses_solid_cores_and_ignores_small_vegetation_low_rocks() {
     for (mode, center, solid) in [
         (Mode::Flags, Vec2::new(-32., 9.), true),
         (Mode::Flags, Vec2::new(-13., 8.), false),
@@ -935,7 +938,7 @@ fn cover_uses_solid_cores_and_ignores_small_vegetation_low_rocks_and_terrain() {
         (Mode::Flags, Vec2::new(-44., -21.), true),
         (Mode::Bases, Vec2::new(-12., 24.), true),
         (Mode::Bases, Vec2::new(-34., -16.), true),
-        (Mode::Bases, Vec2::new(-46.6, 7.25), true),
+        (Mode::Bases, Vec2::new(-123.6, 7.25), true),
         (Mode::Bases, Vec2::ZERO, false),
     ] {
         let g = quiet_match(mode, Class::Mage);
@@ -1104,11 +1107,11 @@ fn both_keep_lanes_accept_runners_and_block_shortcuts_and_projectiles() {
     let mut g = quiet_match(Mode::Flags, Class::Mage);
     for s in [-1., 1.] {
         for lane in [-8., 8.] {
-            let a = Vec2::new(54. * s, lane);
-            let b = Vec2::new(84. * s, lane);
+            let a = Vec2::new(131. * s, lane);
+            let b = Vec2::new(161. * s, lane);
             assert!(g.line_of_sight(a, b));
-            assert!(!g.line_of_sight(Vec2::new(70. * s, lane), Vec2::new(70. * s, -lane)));
-            for (from, to) in [(a, Vec2::new(86. * s, 0.)), (Vec2::new(86. * s, 0.), a)] {
+            assert!(!g.line_of_sight(Vec2::new(147. * s, lane), Vec2::new(147. * s, -lane)));
+            for (from, to) in [(a, Vec2::new(163. * s, 0.)), (Vec2::new(163. * s, 0.), a)] {
                 let mut p = from;
                 for _ in 0..180 {
                     let way = keep::waypoint(g.mode, p, to, 1);
@@ -1119,10 +1122,10 @@ fn both_keep_lanes_accept_runners_and_block_shortcuts_and_projectiles() {
             }
         }
     }
-    g.heroes[0].pos = Vec2::new(58., 0.);
+    g.heroes[0].pos = Vec2::new(135., 0.);
     g.use_skill(0, 3, None, Vec2::X).unwrap();
     g.step(0.5, Input::default());
-    assert!(g.heroes[0].pos.x <= 60.01);
+    assert!(g.heroes[0].pos.x <= 137.01);
 }
 #[test]
 fn elemental_dashes_both_raise_a_timed_barrier() {
@@ -1145,7 +1148,7 @@ fn runner_can_route_between_both_stands_in_either_direction() {
         for seat in 0..10 {
             let mut p = Vec2::new(side * keep::FLAG, 0.);
             let goal = -p;
-            for _ in 0..460 {
+            for _ in 0..800 {
                 let next = keep::waypoint(Mode::Flags, p, goal, seat);
                 p = resolve(Mode::Flags, p + (next - p).clamp_length_max(0.5));
                 if p.distance(goal) < 1. {
@@ -1217,7 +1220,7 @@ fn matched_trials() {
                         h.hp = h.max_hp;
                     }
                     g.countdown = 0.;
-                    for _ in 0..=3000 {
+                    for _ in 0..=(g.mode.seconds() * 5.) as u32 {
                         if g.finished {
                             break;
                         }
@@ -1392,6 +1395,9 @@ fn cold_snap_interrupts_and_empowers_lance_and_ember_checks_on_impact() {
 #[ignore = "CTF carrier support across 100 full matches"]
 fn escort_trials() {
     let mut supported = 0;
+    let mut samples = [0u32; 3];
+    let mut falls = [0u32; 3];
+    let mut timed_out = 0;
     let mut carried = 0;
     let mut healed = 0;
     let mut pickups = 0;
@@ -1402,11 +1408,17 @@ fn escort_trials() {
         let mut g = Game::new(Mode::Flags, Class::Warrior, Difficulty::Normal, seed);
         g.countdown = 0.;
         g.bot_pilot = true;
-        let mut last = [None; 2];
+        let mut last: [Option<usize>; 2] = [None; 2];
+        let mut nearby = [0; 2];
         while !g.finished {
             g.release_spirit();
             g.step(0.2, Input::default());
-            for (flag, prev) in g.flags.iter().zip(&mut last) {
+            for ((flag, prev), count) in g.flags.iter().zip(&mut last).zip(&mut nearby) {
+                if let Some(i) = *prev
+                    && !g.heroes[i].alive()
+                {
+                    falls[*count] += 1;
+                }
                 if let Some(i) = flag.carrier {
                     let runner = &g.heroes[i];
                     if *prev != Some(i) {
@@ -1414,24 +1426,35 @@ fn escort_trials() {
                         priest_pickups += u32::from(runner.class == Class::Priest);
                     }
                     carried += 1;
-                    supported += u32::from(g.heroes.iter().enumerate().any(|(j, h)| {
-                        j != i
-                            && h.team == runner.team
-                            && h.class == Class::Priest
-                            && h.alive()
-                            && h.pos.distance(runner.pos) <= h.ranges()[1]
-                            && g.line_of_sight(h.pos, runner.pos)
-                    }));
+                    *count = g
+                        .heroes
+                        .iter()
+                        .enumerate()
+                        .filter(|&(j, h)| {
+                            j != i
+                                && h.team == runner.team
+                                && h.class == Class::Priest
+                                && h.alive()
+                                && h.pos.distance(runner.pos) <= h.ranges()[1]
+                                && g.line_of_sight(h.pos, runner.pos)
+                        })
+                        .count();
+                    samples[*count] += 1;
+                    supported += u32::from(*count > 0);
                 }
                 *prev = flag.carrier;
             }
         }
+        timed_out += u32::from(g.remaining <= 0.);
         healed += g.runner_healed;
         scored += g.score.iter().sum::<u32>();
         draws += u32::from(g.winner.is_none());
     }
     println!(
         "Escort: {supported}/{carried} in sight, {healed} healed, {priest_pickups}/{pickups} priest pickups, {scored} scores, {draws} draws"
+    );
+    println!(
+        "Carrier exposure: {samples:?} samples, {falls:?} falls by previous sample, {timed_out} timeouts"
     );
     assert!(carried > 0 && healed > 0);
     assert!(supported * 10 > carried * 7, "escort coverage regressed");
@@ -1500,11 +1523,139 @@ fn escort_reserves_mana_and_prioritizes_the_wounded_carrier_over_lower_health_al
 fn a_partition_between_priest_and_runner_requires_repositioning() {
     let mut g = quiet_match(Mode::Flags, Class::Warrior);
     g.flags[1].carrier = Some(0);
-    g.heroes[0].pos = Vec2::new(71., -7.);
+    g.heroes[0].pos = Vec2::new(148., -7.);
     g.heroes[0].hp = 40.;
-    g.heroes[2].pos = Vec2::new(71., 7.);
+    g.heroes[2].pos = Vec2::new(148., 7.);
     g.heroes[2].brain = ai::Brain::new(0.);
     g.step(DT, Input::default());
     assert_eq!(g.heroes[0].shield, 0.);
     assert!(g.heroes[2].vel.x > 0. && g.heroes[2].cast_bar.is_none());
+}
+
+/// Fixed firing lane. Use the live priest AI and real windups, projectiles,
+/// shields, mana and cooldowns. No passive damage, retaliation or handoffs.
+#[test]
+#[ignore = "Carrier survivability under coordinated fire"]
+fn carrier_pressure() {
+    for attackers in [2, 3, 4] {
+        for healers in [0, 1, 2] {
+            let mut kills = 0;
+            let mut elapsed = 0.;
+            for seed in 0..60 {
+                let mut g = Game::new(Mode::Flags, Class::Warrior, Difficulty::Normal, seed);
+                g.countdown = 0.;
+                for (j, h) in g.heroes.iter_mut().enumerate() {
+                    h.brain = ai::Brain::new(10000.);
+                    h.pos = Vec2::new(if j < 10 { -40. } else { 40. }, 16.);
+                }
+                g.heroes[1].pos = Vec2::ZERO;
+                g.flags[1].carrier = Some(1);
+                for &j in [2, 6].iter().take(healers) {
+                    g.heroes[j].pos = Vec2::new(-4., if j == 2 { 3. } else { -3. });
+                    g.heroes[j].brain = ai::Brain::new(0.);
+                }
+                for j in 10..10 + attackers {
+                    let h = &mut g.heroes[j];
+                    h.pos = Vec2::new(12., (j - 10) as f32 - 1.);
+                    h.class = Class::Mage;
+                    h.spec = Spec::Fire;
+                }
+                for _ in 0..200 {
+                    for j in 10..10 + attackers {
+                        let _ = g.use_skill(j, 0, Some(1), Vec2::ZERO);
+                    }
+                    g.step(0.2, Input::default());
+                    if !g.heroes[1].alive() {
+                        kills += 1;
+                        break;
+                    }
+                }
+                elapsed += g.time;
+            }
+            if attackers == 4 && healers == 2 {
+                assert!(kills >= 54, "Four focused mages should break two escorts");
+            }
+            if attackers == 2 && healers == 2 {
+                assert!(kills <= 6, "Two escorts should resist a pair of mages");
+            }
+            println!(
+                "Pressure: {attackers} attackers {healers} priests {kills}/60 kills at {:.1}s capped mean",
+                elapsed / 60.
+            );
+        }
+    }
+}
+
+#[test]
+fn instant_abilities_fire_while_running_for_every_class() {
+    for (class, spec) in [
+        (Class::Warrior, Spec::Frost),
+        (Class::Mage, Spec::Frost),
+        (Class::Mage, Spec::Fire),
+        (Class::Priest, Spec::Frost),
+    ] {
+        for slot in 0..5 {
+            let mut g = quiet_match(Mode::Flags, class);
+            g.heroes[0].spec = spec;
+            if g.heroes[0].stationary(slot) {
+                continue;
+            }
+            g.heroes[0].pos = Vec2::ZERO;
+            g.heroes[10].pos = Vec2::new(2., 0.);
+            g.select(Some(10));
+            g.step(
+                DT,
+                Input {
+                    movement: Vec2::X,
+                    skill: Some(slot),
+                    ..Default::default()
+                },
+            );
+            let h = &g.heroes[0];
+            assert!(
+                h.cast_bar.is_none() && h.cd[slot] > 0. && (h.pos.x > 0. || h.rushing()),
+                "{class:?} {spec:?} slot {slot}"
+            );
+            if class == Class::Mage && spec == Spec::Frost && slot == 2 {
+                assert!(g.heroes[10].frozen > 2.5);
+            }
+        }
+    }
+}
+
+#[test]
+fn basic_attacks_require_contact_repeat_and_yield_to_spells() {
+    for class in [Class::Warrior, Class::Mage, Class::Priest] {
+        let mut g = quiet_match(Mode::Flags, class);
+        g.heroes[0].pos = Vec2::ZERO;
+        g.heroes[10].pos = Vec2::X * 2.;
+        g.select(Some(10));
+        g.step(0.18, Input::default());
+        assert!(g.heroes[0].swing > 0.);
+        assert_eq!(g.heroes[0].damage, 0);
+        g.step(0.2, Input::default());
+        let hit = g.heroes[0].damage;
+        assert_eq!(hit, if class == Class::Warrior { 15 } else { 10 });
+        assert_eq!(g.heroes[0].gcd, 0.);
+        g.step(2.2, Input::default());
+        assert_eq!(g.heroes[0].damage, hit * 2);
+        g.select(Some(1));
+        g.heroes[1].pos = Vec2::X;
+        g.step(2.2, Input::default());
+        assert_eq!(g.heroes[0].damage, hit * 2);
+        g.select(Some(10));
+        g.step(0.1, Input::default());
+        g.heroes[10].pos = Vec2::X * 5.;
+        g.step(0.5, Input::default());
+        assert_eq!(g.heroes[0].damage, hit * 2);
+    }
+    let mut g = quiet_match(Mode::Flags, Class::Mage);
+    g.heroes[0].pos = Vec2::ZERO;
+    g.heroes[10].pos = Vec2::X * 2.;
+    g.select(Some(10));
+    g.step(0.1, Input::default());
+    g.use_skill(0, 0, Some(10), Vec2::ZERO).unwrap();
+    g.step(1., Input::default());
+    assert!(g.heroes[0].cast_bar.is_some());
+    assert_eq!(g.heroes[0].damage, 0);
 }

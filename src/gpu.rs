@@ -242,7 +242,7 @@ impl<'a> Gpu<'a> {
             std::mem::size_of::<Frame>() as u64,
             BufferUsages::UNIFORM,
         );
-        let tracks = texture(&d, 576, 240, COLOR);
+        let tracks = texture(&d, 704, 480, COLOR);
         let materials = hero_atlas(&d, &q, atlas);
         let linear = d.create_sampler(&SamplerDescriptor {
             mag_filter: FilterMode::Linear,
@@ -469,7 +469,7 @@ impl<'a> Gpu<'a> {
             scene: [
                 s.shadows as u8 as f32,
                 v.autumn as u8 as f32,
-                if v.preview { -0.0082 } else { 0.0082 },
+                if v.preview { -0.0082 } else { 0.0058 },
                 s.brightness,
             ],
             post: [
@@ -492,7 +492,7 @@ impl<'a> Gpu<'a> {
                 tracks,
                 TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(576 * 4),
+                    bytes_per_row: Some(704 * 4),
                     rows_per_image: None,
                 },
                 self.tracks.size(),

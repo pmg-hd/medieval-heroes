@@ -63,7 +63,7 @@ impl Arena {
             [rgb(0x3ca361), rgb(0xc0eb58), rgb(0xfeee95)]
         };
         for _ in 0..clusters {
-            let p = vec2(rng.range(-63., 63.), rng.range(-41., 41.));
+            let p = bounds(self.mode) * vec2(rng.range(-1., 1.), rng.range(-1., 1.));
             let lane = road(self.mode, p);
             if lane < rng.range(-0.66, 0.6) {
                 continue;
@@ -116,7 +116,7 @@ impl Arena {
         };
         let count = [210, 560, 930][self.level as usize];
         for patch in 0..count {
-            let center = vec2(rng.range(-61., 61.), rng.range(-39., 39.));
+            let center = bounds(self.mode) * vec2(rng.range(-1., 1.), rng.range(-1., 1.));
             let tint = rgb(flowers[patch % flowers.len()]);
             for _ in 0..10 {
                 let p = center + rng.disk(1.3);
@@ -144,7 +144,7 @@ impl Arena {
         let mut rng = Rng(0x1929_514c);
         for (index, &(x, z, r)) in field(self.mode).iter().enumerate() {
             let foot = self.at(vec2(x, z));
-            if index < 12 {
+            if !(12..20).contains(&index) {
                 let hue = self.crown_color(index / 2);
                 self.tree(foot, r * 15., hue, true, &mut rng);
                 for j in 0..6 {
@@ -170,11 +170,14 @@ impl Arena {
         let count = [63, 106, 144][self.level as usize];
         for i in 0..count {
             let mut rng = Rng(0x5cd3_54be ^ (i as u32).wrapping_mul(0x78ba_3121));
-            let mut p = vec2(rng.range(-79., 79.), rng.range(49.5, 64.));
+            let mut p = vec2(
+                rng.range(-157., 157.),
+                bounds(self.mode).y + rng.range(9., 23.),
+            );
             if i % 3 == 0 {
                 p = vec2(
-                    rng.range(71.5, 81.) + if self.autumn() { 0. } else { 30. },
-                    rng.range(-42., 42.),
+                    rng.range(155., 165.) + if self.autumn() { 0. } else { 30. },
+                    rng.range(-104., 104.),
                 );
                 if p.y.abs() < 17. {
                     continue;
@@ -200,11 +203,14 @@ impl Arena {
             let s = if i % 2 == 0 { 1. } else { -1. };
             let p = if i % 3 == 0 {
                 vec2(
-                    s * (rng.range(68.5, 76.) + if self.autumn() { 0. } else { 30. }),
-                    rng.range(-39., 39.),
+                    s * (rng.range(153., 162.) + if self.autumn() { 0. } else { 30. }),
+                    rng.range(-104., 104.),
                 )
             } else {
-                vec2(rng.range(-71., 71.), s * rng.range(46.5, 53.))
+                vec2(
+                    rng.range(-157., 157.),
+                    s * (bounds(self.mode).y + rng.range(8., 17.)),
+                )
             };
             let r = rng.range(1.6, 4.8);
             if p.distance_squared(atmosphere::mill_site(self.mode, p.y.signum())) < (r + 4.).powi(2)

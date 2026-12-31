@@ -14,11 +14,12 @@ fn ease(n: u32, start: u32, end: u32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-/// Cut to a duel at the river. Keep the clock, tracks and player's position
+/// Cut to a duel at the river. Keep the clock and tracks
 /// continuous. Stage the other squads away from the casting lane so they
 /// cannot interrupt the combination or heal either participant.
 fn duel(a: &mut App) {
     a.keys.clear();
+    a.g.heroes[0].pos = vec2(-20., 0.);
     a.g.heroes[0].hp = 3.;
     for (i, h) in a.g.heroes.iter_mut().enumerate().skip(1) {
         let side = if h.team == 0 { -1. } else { 1. };
@@ -165,7 +166,7 @@ pub fn frame(a: &mut App, n: u32) {
         // Cut to the red approach. Run into the southern arcade and
         // round the dividing wall. The player must actually touch the flag.
         2240 => {
-            a.g.heroes[0].pos = vec2(43., 8.);
+            a.g.heroes[0].pos = vec2(120., 8.);
             for (i, h) in a.g.heroes.iter_mut().enumerate().skip(1) {
                 h.pos = vec2(18. + (i % 5) as f32, 20. + (i / 5) as f32);
                 h.stun = 16.;
@@ -280,7 +281,7 @@ fn showcase_reaches_each_impact_releases_revives_and_shows_flag_theft() {
             assert!(v.eye.distance(v.focus) > 3.3, "Blocked camera at {n}");
             if (2440..2570).contains(&n) {
                 let pos = a.g.heroes[0].pos;
-                assert!(pos.x > 60. && pos.x < 79. && pos.y > 3.);
+                assert!(pos.x > 137. && pos.x < 156. && pos.y > 3.);
             }
             if (2760..SHOWCASE).contains(&n) {
                 assert_eq!(

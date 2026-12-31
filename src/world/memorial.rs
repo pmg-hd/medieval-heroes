@@ -2,7 +2,7 @@
 use super::architecture::{GOLD, Heraldry, MARBLE, SLATE, STONE, team};
 use super::*;
 use crate::sim::GRAVEYARDS;
-pub(super) const GATE: f32 = 46.6;
+pub(super) const GATE: f32 = 123.6;
 pub(super) const OPENING: f32 = 7.25;
 const SHRINE: Vec2 = vec2(-3.8, 5.2);
 const STONES: [Vec2; 5] = [

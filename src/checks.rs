@@ -62,7 +62,7 @@ fn short_presses_and_movement_survive_fast_presentation() {
     a.key(Key::Return);
     a.g.step(COUNTDOWN_SECONDS, Input::default());
     a.key(Key::Tab);
-    assert!(a.g.target.is_some_and(|i| a.g.heroes[i].team == 1));
+    assert_eq!(a.g.target, None);
     a.key(Key::_3);
     a.key(Key::LShift);
     a.keys.insert(Key::W);
@@ -312,4 +312,53 @@ fn number_keys_follow_the_same_layout_as_the_hud() {
         a.key(Key::RShift);
         assert!(a.dash);
     }
+}
+
+#[test]
+fn tab_filters_by_camera_cover_team_and_usable_range() {
+    let mut a = App::new(Settings::default(), 23);
+    a.s.class = Class::Priest;
+    a.s.mode = Mode::Flags;
+    a.start();
+    a.g.heroes[0].pos = vec2(-100., 0.);
+    a.g.heroes[10].pos = vec2(-109., 0.);
+    a.g.heroes[11].pos = vec2(-79., 0.);
+    a.g.heroes[12].pos = vec2(-92., 2.);
+    a.g.heroes[13].pos = vec2(-86., -3.);
+    a.g.heroes[14].pos = vec2(-100., 18.);
+    a.g.heroes[1].pos = vec2(-79., 0.);
+    a.g.heroes[2].pos = vec2(-77., 0.);
+    a.key(Key::Tab);
+    let first = a.g.target;
+    assert!(matches!(first, Some(12 | 13)));
+    a.key(Key::Tab);
+    assert!(matches!(a.g.target, Some(12 | 13)) && a.g.target != first);
+    a.key(Key::Tab);
+    assert_eq!(a.g.target, first);
+    a.keys.insert(Key::RCtrl);
+    a.key(Key::Tab);
+    assert_eq!(a.g.target, Some(1));
+    a.keys.clear();
+    a.cam.yaw = -std::f32::consts::FRAC_PI_2;
+    a.key(Key::Tab);
+    assert_eq!(a.g.target, Some(10));
+    a.cam.yaw = std::f32::consts::FRAC_PI_2;
+    for h in &mut a.g.heroes[10..] {
+        h.pos = Vec2::ZERO;
+    }
+    a.g.heroes[0].pos = vec2(133., 0.);
+    a.g.heroes[10].pos = vec2(145., 5.);
+    a.key(Key::Tab);
+    assert_eq!(a.g.target, None);
+    a.g.heroes[0].class = Class::Warrior;
+    a.g.heroes[10].pos = vec2(127.5, 0.);
+    a.cam.yaw = -std::f32::consts::FRAC_PI_2;
+    a.key(Key::Tab);
+    assert_eq!(a.g.target, None);
+    a.g.heroes[10].pos = vec2(126., 0.);
+    a.key(Key::Tab);
+    assert_eq!(a.g.target, Some(10));
+    a.keys.insert(Key::LCtrl);
+    a.key(Key::Tab);
+    assert_eq!(a.g.target, Some(10));
 }

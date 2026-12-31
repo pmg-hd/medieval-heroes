@@ -63,6 +63,7 @@ struct App {
     dash: bool,
     release: bool,
     seed: u64,
+    aspect: f32,
     keys: HashSet<Key>,
     drag: bool,
     muted: bool,
@@ -89,6 +90,7 @@ impl App {
             dash: false,
             release: false,
             seed,
+            aspect: 16. / 9.,
             keys: HashSet::new(),
             drag: false,
             muted: false,
@@ -134,6 +136,59 @@ impl App {
             _ => self.go(Page::Title),
         }
     }
+    fn cycle_visible(&mut self, friendly: bool) {
+        let g = &self.g;
+        let me = &g.heroes[0];
+        if friendly && me.class != Class::Priest {
+            return;
+        }
+        let v = View::new(
+            &self.cam,
+            g,
+            &self.s,
+            self.aspect,
+            false,
+            g.time - g.countdown,
+        );
+        let eye = vec2(v.eye.x, v.eye.z);
+        let ranges = me.ranges();
+        let mut candidates = Vec::new();
+        for (i, h) in g.heroes.iter().enumerate().skip(1) {
+            if !h.alive() || (h.team == me.team) != friendly {
+                continue;
+            }
+            let d = h.pos.distance(me.pos);
+            // Reach describes the kit, independent of transient cooldowns.
+            let reachable = if friendly {
+                d <= ranges[1].max(ranges[3])
+            } else if me.class == Class::Warrior {
+                d <= ranges[2] || (CHARGE_MIN..=ranges[1]).contains(&d)
+            } else {
+                d <= ranges[0]
+            };
+            if !reachable {
+                continue;
+            }
+            let feet = scene::ground(g.mode, h.pos) + glam::Vec3::Y * h.leap_height();
+            let Some(screen) = v.project(feet + glam::Vec3::Y * 1.16) else {
+                continue;
+            };
+            if v.obstructs(feet)
+                || !g.line_of_sight(me.pos, h.pos)
+                || !g.visible_from(eye, v.eye.y, h.pos)
+            {
+                continue;
+            }
+            let offset = (screen - Vec2::splat(0.5)) * vec2(self.aspect, 1.);
+            candidates.push((offset.length_squared() + d * 0.003, i));
+        }
+        candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let next = candidates
+            .iter()
+            .position(|&(_, i)| Some(i) == g.target)
+            .map_or(0, |index| (index + 1) % candidates.len());
+        self.g.select(candidates.get(next).map(|&(_, i)| i));
+    }
     fn key(&mut self, k: Key) {
         match k {
             Key::Escape => self.escape(),
@@ -148,7 +203,9 @@ impl App {
             _ if self.page == Page::Match => match k {
                 Key::Space if self.g.heroes[0].awaiting_release => self.release = true,
                 _ if !self.g.heroes[0].alive() => {}
-                Key::Tab => self.g.cycle_target(),
+                Key::Tab => self.cycle_visible(
+                    self.keys.contains(&Key::LCtrl) || self.keys.contains(&Key::RCtrl),
+                ),
                 Key::F1 => self.g.select(Some(0)),
                 Key::LShift | Key::RShift => self.dash = true,
                 Key::Space
@@ -661,6 +718,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             sdl.mouse().set_relative_mouse_mode(&window, a.drag);
             relative = a.drag;
         }
+        a.aspect = width as f32 / height as f32;
         gpu.resize((width, height), &a.s);
         if a.page == Page::Roster && a.s.mode != a.g.mode {
             a.g = Game::new_with_spec(a.s.mode, a.s.class, a.s.difficulty, a.seed, a.s.spec);
@@ -686,7 +744,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let waiting = a.has_scene() && map != Some(wanted);
         if !study
             && !waiting
-            && !(qa && !recording && benchmark.is_none() && (280..580).contains(&frames))
+            && !(qa && !recording && benchmark.is_none() && (280..660).contains(&frames))
         {
             a.update(dt, &mut mixer);
         }
@@ -849,14 +907,14 @@ fn checks(a: &mut App, n: u32) -> Option<&'static str> {
         22 => return Some("flags"),
         23 => {
             a.g.step(
-                12.74,
+                26.1,
                 Input {
                     movement: Vec2::X,
                     yaw: a.cam.yaw,
                     ..Default::default()
                 },
             );
-            a.g.cycle_target();
+            a.key(Key::Tab);
             a.skill = Some(1);
         }
         30 => return Some("battle"),
@@ -923,7 +981,7 @@ fn checks(a: &mut App, n: u32) -> Option<&'static str> {
         }
         103 => {
             a.g.step(
-                13.32,
+                26.6,
                 Input {
                     movement: Vec2::X,
                     yaw: a.cam.yaw,
@@ -1164,18 +1222,18 @@ fn checks(a: &mut App, n: u32) -> Option<&'static str> {
                 h.stun = 30.;
                 h.vel = Vec2::ZERO;
             }
-            a.g.heroes[0].pos = vec2(47., 0.);
+            a.g.heroes[0].pos = vec2(124., 0.);
             a.cam.pitch = 0.12;
         }
         252 => return Some("keep"),
         253 => {
-            a.g.heroes[0].pos = vec2(69., 8.);
+            a.g.heroes[0].pos = vec2(146., 8.);
             a.cam.pitch = 0.18;
             a.skill = Some(3);
         }
         255 => return Some("corridor"),
         256 => {
-            a.g.heroes[0].pos = vec2(81., 0.);
+            a.g.heroes[0].pos = vec2(158., 0.);
             a.g.heroes[0].shield = 2.;
         }
         270 => return Some("court"),
@@ -1258,7 +1316,54 @@ fn checks(a: &mut App, n: u32) -> Option<&'static str> {
                 return Some(["grace", "charge", "ice-dash", "fire-dash"][seq as usize]);
             }
         }
-        580 => {
+        580..=659 => {
+            let seq = (n - 580) / 40;
+            let frame = (n - 580) % 40;
+            if frame == 0 {
+                a.s.class = if seq == 0 {
+                    Class::Mage
+                } else {
+                    Class::Warrior
+                };
+                a.s.female = seq == 0;
+                a.s.mode = Mode::Flags;
+                a.start();
+                a.g.step(8.6, Input::default());
+                a.g.heroes[0].pos = vec2(-17., 0.);
+                a.g.heroes[10].pos = vec2(-15., 0.);
+                a.g.heroes[10].stun = 4.;
+                a.g.select(Some(10));
+                a.cam.yaw = 0.22;
+                a.cam.distance = 4.5;
+                a.cam.pitch = 0.12;
+            }
+            a.g.step(
+                1. / 60.,
+                Input {
+                    yaw: std::f32::consts::FRAC_PI_2,
+                    ..Default::default()
+                },
+            );
+            if let Some(k) = [8, 17, 28].iter().position(|&f| frame == f) {
+                return Some(
+                    [
+                        ["staff-draw", "staff-hit", "staff-recover"],
+                        ["sword-draw", "sword-hit", "sword-recover"],
+                    ][seq as usize][k],
+                );
+            }
+        }
+        660 => {
+            a.s.mode = Mode::Bases;
+            a.start();
+            a.g.step(8.6, Input::default());
+            a.g.heroes[0].pos = vec2(17., 74.);
+            a.cam.yaw = std::f32::consts::PI + 0.2;
+            a.cam.pitch = 0.44;
+            a.cam.distance = 6.;
+        }
+        665 => return Some("overlook"),
+        666 => {
             a.quit = true;
         }
         _ => {}

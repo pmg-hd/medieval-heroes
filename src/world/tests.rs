@@ -7,8 +7,8 @@ fn mirrored_routes_are_playable_and_objectives_stay_clear() {
     for mode in [Mode::Flags, Mode::Bases] {
         let mut max_grade = 0.0_f32;
         let mut deepest = f32::MAX;
-        for x in -368..=368 {
-            for z in -152..=152 {
+        for x in -676..=676 {
+            for z in -448..=448 {
                 let p = vec2(x as f32, z as f32) * 0.25;
                 let h = ground(mode, p);
                 assert!((h - ground(mode, -p)).abs() < 0.001);
@@ -29,7 +29,11 @@ fn mirrored_routes_are_playable_and_objectives_stay_clear() {
         };
         for &(x, z, r) in obstacles(mode) {
             assert!(obstacles(mode).contains(&(-x, -z, r)));
-            assert!(x.abs() + r < 60. && z.abs() + r < 38.);
+            assert!(
+                (vec2(x, z).abs() + Vec2::splat(r))
+                    .cmplt(bounds(mode))
+                    .all()
+            );
             for center in crate::sim::GRAVEYARDS {
                 assert!(vec2(x, z).distance(center) > 5. + r);
                 for dir in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
@@ -54,7 +58,7 @@ fn moving_landmarks_are_bounded_and_the_gate_clears_before_release() {
     for mode in [Mode::Flags, Mode::Bases] {
         let mut g = Game::new(mode, Class::Warrior, Difficulty::Normal, 1);
         let mut m = Mesh::default();
-        let start = vec3(-56., 5., 0.);
+        let start = vec3(-133., 5., 0.);
         let mut active = 0;
         let mut elapsed = std::time::Duration::ZERO;
         let mut max_tris = 0;
@@ -146,7 +150,7 @@ fn every_quality_level_builds_valid_bounded_geometry() {
             assert!(worst < 0.055);
             assert!(kinds[5..=10].iter().all(|&k| k > 0));
             assert!(tris > previous);
-            assert!(tris <= 1_400_000);
+            assert!(tris <= 1_550_000);
             assert!(count * std::mem::size_of::<crate::mesh::Vertex>() < 128 * 1024 * 1024);
             previous = tris;
         }
@@ -177,15 +181,16 @@ fn perimeter_meshes_stay_outside_the_camera_margin() {
                 if min.y > 8. {
                     continue;
                 }
-                let extent = if mode == Mode::Flags { 94. } else { 62. };
+                let extent = if mode == Mode::Flags { 171. } else { 147. };
+                let depth = bounds(mode).y + 2.;
                 let outside = min.x >= extent
                     || max.x <= -extent
-                    || min.z >= 40.
-                    || max.z <= -40.
+                    || min.z >= depth
+                    || max.z <= -depth
                     || (0..3).any(|i| {
                         let edge = vertices[i] - vertices[(i + 1) % 3];
                         let axis = vec3(edge.z, 0., -edge.x);
-                        let support = axis.abs().dot(vec3(extent, 0., 40.));
+                        let support = axis.abs().dot(vec3(extent, 0., depth));
                         axis.length_squared() > 0.
                             && (vertices.iter().all(|p| p.dot(axis) >= support)
                                 || vertices.iter().all(|p| p.dot(axis) <= -support))

@@ -1,15 +1,15 @@
 //! Playable end courts and two approaches. Coordinates are mirrored by team.
 //! All contact, ray tests and route selection use this same floor plan.
 use super::*;
-pub const FLAG: f32 = 86.;
-pub const FRONT: f32 = 60.38;
-pub const END: f32 = 79.;
-pub const BACK: f32 = 92.;
+pub const FLAG: f32 = 163.;
+pub const FRONT: f32 = 137.38;
+pub const END: f32 = 156.;
+pub const BACK: f32 = 169.;
 pub const INNER: f32 = 3.;
 pub const OUTER: f32 = 13.;
 
 pub fn resolve(pos: Vec2, r: f32) -> Vec2 {
-    let mut p = pos.abs().min(vec2(BACK - r, 38.));
+    let mut p = pos.abs().min(vec2(BACK - r, 78.));
     if p.x > FRONT - r {
         if p.y > OUTER - r {
             if p.x - FRONT < p.y - OUTER {
@@ -43,8 +43,8 @@ pub fn trace(a: Vec2, b: Vec2) -> Option<Vec2> {
     for side in [-1., 1.] {
         for (lo, hi) in [
             (vec2(FRONT, -INNER), vec2(END, INNER)),
-            (vec2(FRONT, OUTER), vec2(100., 45.)),
-            (vec2(FRONT, -45.), vec2(100., -OUTER)),
+            (vec2(FRONT, OUTER), vec2(177., 84.)),
+            (vec2(FRONT, -84.), vec2(177., -OUTER)),
         ] {
             let mut first = 0f32;
             let mut last = 1f32;
@@ -94,26 +94,26 @@ pub fn waypoint(mode: Mode, from: Vec2, to: Vec2, seat: usize) -> Vec2 {
         };
         let z = lane * 8.;
         if x < FRONT - 0.5 && tx >= FRONT - 0.5 {
-            if x < 56. || (from.y - z).abs() > 3.4 {
-                return vec2(57.5 * s, z);
+            if x < 133. || (from.y - z).abs() > 3.4 {
+                return vec2(134.5 * s, z);
             }
-            return vec2(66. * s, z);
+            return vec2(143. * s, z);
         }
         if x >= END + 0.5 && tx < END + 0.5 {
-            if x > 83. || (from.y - z).abs() > 3.4 {
-                return vec2(82. * s, z);
+            if x > 160. || (from.y - z).abs() > 3.4 {
+                return vec2(159. * s, z);
             }
-            return vec2(72. * s, z);
+            return vec2(149. * s, z);
         }
         if (FRONT - 0.5..END + 0.5).contains(&x) {
             if tx < FRONT - 0.5 {
-                return vec2(56. * s, z);
+                return vec2(133. * s, z);
             }
             if tx >= END + 0.5 {
-                return vec2(83. * s, z);
+                return vec2(160. * s, z);
             }
             if to.y * from.y < 0. {
-                return vec2(if x > 70. { 83. } else { 56. } * s, z);
+                return vec2(if x > 147. { 160. } else { 133. } * s, z);
             }
         }
     }

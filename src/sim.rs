@@ -13,13 +13,12 @@ mod objectives;
 mod tests;
 
 pub const BASE_RADIUS: f32 = 6.0;
-pub const MATCH_SECONDS: f32 = 600.0;
 pub const COUNTDOWN_SECONDS: f32 = 5.0;
 pub const WAVE_SECONDS: u32 = 12;
-pub const GRAVEYARDS: [Vec2; 2] = [Vec2::new(-52., -13.), Vec2::new(52., 13.)];
+pub const GRAVEYARDS: [Vec2; 2] = [Vec2::new(-129., -13.), Vec2::new(129., 13.)];
 const TICK_RATE: u32 = 60;
 const DT: f32 = 1.0 / TICK_RATE as f32;
-const LIMIT: Vec2 = Vec2::new(60.0, 38.0);
+const LIMIT: Vec2 = crate::world::GARDEN_LIMIT;
 pub const CHARGE_MIN: f32 = 6.;
 const RADIUS: f32 = 0.38;
 const ROSTER: [&str; 30] = [
@@ -58,6 +57,12 @@ pub enum Mode {
 }
 
 impl Mode {
+    pub fn seconds(self) -> f32 {
+        match self {
+            Self::Flags => 900.,
+            Self::Bases => 600.,
+        }
+    }
     pub fn goal(self) -> u32 {
         match self {
             Self::Flags => 3,
@@ -173,6 +178,10 @@ pub struct Hero {
     /// Windup is separate from the release animation and projectile flight.
     pub cast_bar: Option<Cast>,
     pub last_slot: usize,
+    /// Normalized time remaining in the weapon animation.
+    pub swing: f32,
+    swing_target: Option<usize>,
+    next_swing: f32,
     /// Normalized animation weights. Each decays from one to zero.
     pub cast: f32,
     pub hit: f32,
@@ -355,7 +364,10 @@ fn spawn_point(i: usize, size: usize) -> Vec2 {
     let seat = i % size;
     // Place the player at the front of a staggered formation.
     let column = [0.0, -1.0, 1.0, -2.0, 2.0][seat % 5];
-    Vec2::new(side * (51.5 + (seat / 5) as f32 * 2.1), side * column * 2.3)
+    Vec2::new(
+        side * (128.5 + (seat / 5) as f32 * 2.1),
+        side * column * 2.3,
+    )
 }
 
 fn graveyard_position(i: usize, size: usize) -> Vec2 {
@@ -411,8 +423,8 @@ impl Game {
                 let competence = match (team, difficulty) {
                     (0, _) => 0.60,
                     (_, Difficulty::Easy) => 0.43,
-                    (_, Difficulty::Normal) => 0.63,
-                    (_, Difficulty::Hard) => 0.68,
+                    (_, Difficulty::Normal) => 0.65,
+                    (_, Difficulty::Hard) => 0.75,
                 };
                 let competence = if mode == Mode::Flags {
                     match (team, difficulty) {
@@ -456,6 +468,9 @@ impl Game {
                     gcd: 0.0,
                     cast_bar: None,
                     last_slot: 0,
+                    swing: 0.,
+                    swing_target: None,
+                    next_swing: 0.,
                     cast: 0.0,
                     hit: 0.0,
                     rush_pose: 0.0,
@@ -495,8 +510,8 @@ impl Game {
                 taken_at: 0.0,
             }
         });
-        let bases = [(-36., 0.), (-3., -24.), (0., 0.), (3., 24.), (36., 0.)].map(|(x, z)| Base {
-            pos: Vec2::new(x, z),
+        let bases = crate::world::BASE_SITES.map(|pos| Base {
+            pos,
             owner: None,
             progress: 0.0,
             contested: false,
@@ -510,7 +525,7 @@ impl Game {
             bases,
             countdown: COUNTDOWN_SECONDS,
             time: 0.0,
-            remaining: MATCH_SECONDS,
+            remaining: mode.seconds(),
             finished: false,
             winner: None,
             effects: Vec::with_capacity(96),
@@ -538,7 +553,8 @@ impl Game {
             .filter(|&i| self.heroes[0].alive() && self.heroes.get(i).is_some_and(Hero::alive));
     }
 
-    /// Start at the closest living enemy, then advance by distance with a stable tie break.
+    /// The headless objective script has no camera. Cycle its opponents by distance.
+    #[cfg(test)]
     pub fn cycle_target(&mut self) {
         let player = &self.heroes[0];
         if !player.alive() {
@@ -608,7 +624,7 @@ impl Game {
         }
         self.tick += 1;
         self.time = self.tick as f32 / TICK_RATE as f32;
-        self.remaining = (MATCH_SECONDS - self.time).max(0.0);
+        self.remaining = (self.mode.seconds() - self.time).max(0.0);
         if self.time >= self.error_until {
             self.error = None;
         }
@@ -682,6 +698,15 @@ impl Game {
             if self.heroes[i].alive() {
                 self.bot_turn(i);
             }
+        }
+        for offset in 0..self.heroes.len() {
+            let i = (self.tick as usize + offset) % self.heroes.len();
+            let target = if i == 0 && !pilot {
+                self.target
+            } else {
+                self.heroes[i].brain.opponent
+            };
+            self.weapon_swing(i, target);
         }
         self.update_objectives();
     }

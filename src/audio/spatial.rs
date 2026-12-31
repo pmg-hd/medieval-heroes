@@ -104,7 +104,7 @@ impl<'a> Ears<'a> {
         let p = self.pos;
         let point = match self.g.mode {
             Mode::Flags => vec2(4.4 * (p.y * 0.137).sin(), p.y),
-            Mode::Bases => p.signum() * vec2(21., 13.),
+            Mode::Bases => p.signum() * vec2(49., 25.),
         };
         let delta = point - p;
         let pan = (delta.dot(self.right) * 0.2).clamp(-0.7, 0.7);

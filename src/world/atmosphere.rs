@@ -9,7 +9,10 @@ fn y(h: f32) -> Vec3 {
 }
 
 pub(super) fn mill_site(mode: Mode, side: f32) -> Vec2 {
-    vec2(if mode == Mode::Bases { 39. } else { 19.5 }, 47.45) * side
+    vec2(
+        if mode == Mode::Bases { 39. } else { 19.5 },
+        bounds(mode).y + 10.,
+    ) * side
 }
 
 fn mill(mode: Mode, side: f32) -> (Vec3, Vec3) {
@@ -196,11 +199,11 @@ impl Arena {
 fn water_point(mode: Mode, index: usize) -> Vec2 {
     let i = index as f32;
     if mode == Mode::Flags {
-        let z = (i * 5.639).rem_euclid(74.) - 37.;
+        let z = (i * 5.639).rem_euclid(154.) - 77.;
         vec2(4.4 * (z * 0.137).sin() + 1.12 * (i * 9.113).cos(), z)
     } else {
-        let x = if index.is_multiple_of(2) { 21. } else { -21. };
-        let z = if index % 4 < 2 { 13. } else { -13. };
+        let x = if index.is_multiple_of(2) { 49. } else { -49. };
+        let z = if index % 4 < 2 { 25. } else { -25. };
         vec2(x, z) + Vec2::from_angle(i * 7.783) * (2. + 0.72 * (i * 3.1).sin())
     }
 }
@@ -292,7 +295,7 @@ fn birds(mesh: &mut Mesh, time: f32) {
         let t = (time * 0.142 + seed).rem_euclid(TAU);
         let leader = vec3(
             36. * t.sin(),
-            8.2 + 1.75 * (t * 3.).sin() + seed,
+            13.2 + 1.75 * (t * 3.).sin() + seed,
             24. * t.cos(),
         );
         let forward = vec3(36. * t.cos(), 5.25 * (t * 3.).cos(), -24. * t.sin()).normalize();
@@ -360,9 +363,9 @@ fn butterfly(mesh: &mut Mesh, p: Vec3, seed: f32, time: f32) {
 
 fn meadow_life(mesh: &mut Mesh, game: &Game, eye: Vec3, time: f32) {
     let mut rng = Rng(0xac1982de);
-    for i in 0..300 {
+    for i in 0..1250 {
         let k = i as f32;
-        let p = vec2(rng.range(-59., 59.), rng.range(-37., 37.));
+        let p = bounds(game.mode) * vec2(rng.range(-1., 1.), rng.range(-1., 1.));
         let root = horizontal(p);
         let dist = (root - eye).length_squared();
         if dist > 25. * 25. {

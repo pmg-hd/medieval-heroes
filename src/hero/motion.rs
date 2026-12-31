@@ -443,14 +443,30 @@ impl Motion {
         };
         let breath = bob * (1. - speed);
         let action = (p.class, p.ability);
-        let thrust = ramp(attack / 0.30);
-        let follow = 1. - ramp((attack - 0.29) / 0.71);
-        let draw =
-            if releasing && p.ability != 3 && p.ability != 4 && !(p.class == 1 && p.ability == 1) {
-                1. - thrust
-            } else {
-                dynamics.release.offset.x.clamp(0., 1.)
-            };
+        // The weapon gathers over the rear shoulder, sweeps through the
+        // target at 45% and eases back to the moving guard.
+        let basic = p.ability == 5;
+        let thrust = if basic {
+            ramp((attack - 0.22) / 0.26)
+        } else {
+            ramp(attack / 0.30)
+        };
+        let follow = if basic {
+            1. - ramp((attack - 0.49) / 0.51)
+        } else {
+            1. - ramp((attack - 0.29) / 0.71)
+        };
+        let draw = if basic {
+            ramp(attack / 0.23) * (1. - thrust)
+        } else if releasing
+            && (warrior && p.ability < 3
+                || matches!(action, (1, 0) | (2, 0..=1))
+                || (action == (1, 1) && p.fire))
+        {
+            1. - thrust
+        } else {
+            dynamics.release.offset.x.clamp(0., 1.)
+        };
         let strike = thrust * follow;
         let swing = (draw + strike).min(1.);
         let yaw = y(dynamics.facing + whirl(p));
@@ -468,6 +484,7 @@ impl Motion {
         };
         let lag = dynamics.turn.offset.x.clamp(-10., 10.) * 0.022;
         let turn = match action {
+            (_, 5) => -0.68 * draw + 0.81 * strike,
             (0, 0) => -0.89 * draw + 0.92 * strike,
             (0, 2) => -0.66 * draw + 0.21 * strike,
             (0, 3) => -0.69 * strike,
@@ -483,11 +500,28 @@ impl Motion {
         let lean = dynamics.torso.offset.clamp_length_max(0.03);
         let forward = dynamics.gait.offset.z.clamp(-1., 1.) * settle;
         let lateral = dynamics.gait.offset.y.clamp(-1., 1.) * settle;
+        // Read the grade across the stride, independent of which ankle
+        // is in swing. Lean uphill and give the recovery foot extra clearance.
+        let grade = if let Some(mode) = p.terrain {
+            let center = Vec2::new(p.position.x, p.position.z);
+            let slope = |axis: Vec3| {
+                let d = yaw * axis * 0.6;
+                let delta = Vec2::new(d.x, d.z);
+                (crate::world::ground(mode, center + delta)
+                    - crate::world::ground(mode, center - delta))
+                    / 1.2
+            };
+            Vec2::new(slope(Vec3::X), slope(Vec3::Z)) * run
+        } else {
+            Vec2::ZERO
+        };
+        let uphill = (grade.x * lateral + grade.y * forward).max(0.);
         let hip_turn =
             -lag - 0.17 * (stride + 0.22).cos() * run - if p.slot == 30 { 0.16 } else { 0. };
         let rock = if p.slot == 30 { 0.063 } else { 0. } + 0.026 * sway * (1. - speed)
             - 0.05 * stride.sin() * run;
         let dip = 0.092 * land
+            + 0.066 * grade.length()
             + 0.136 * rush_pose
             + 0.044 * draw
             + 0.058 * strike
@@ -504,13 +538,14 @@ impl Motion {
         let lean_in = 0.13 * land - 0.10 * gather_heal + 0.38 * rush_pose + 0.18 * surge
             - 0.23 * leap
             + 0.18 * forward
+            + 0.29 * grade.y
             + 0.16 * air
             - 0.13 * draw
             + 0.20 * strike;
         q[0] = y(hip_turn) * z(rock);
         q[1] = y(0.34 * lead + turn - 1.8 * hip_turn - 0.98 * lag + 0.105 * flourish)
             * x(lean_in - recoil + lean.z * 4. + breath * 0.016)
-            * z(-lean.x * 3. - rock * 1.23 - lateral * 0.11);
+            * z(-lean.x * 3. - rock * 1.23 - lateral * 0.11 + grade.x * 0.21);
         q[2] = y(0.41 * lead - turn * 0.83
             + 0.72 * hip_turn
             + lag
@@ -546,7 +581,8 @@ impl Motion {
             let ankle_z = step + stagger + 0.24 * side * surge
                 - 0.16 * rush_pose
                 - side * (0.035 * (1. - speed) + 0.112 * draw + 0.052 * flourish);
-            let lift = clip[start + 1] * run * (1. - contact) + rush_pose * (0.085 - side * 0.064);
+            let lift = clip[start + 1] * (run + uphill * 0.58) * (1. - contact)
+                + rush_pose * (0.085 - side * 0.064);
             let angle = (clip[start + 3] - 0.69).clamp(-0.28, 1.1) * run * (1. - contact);
             let mut ankle = vec3(
                 ankle_x,
@@ -611,6 +647,7 @@ impl Motion {
             _ => 0.,
         };
         let lift = match action {
+            (_, 5) => 0.28 * draw + 0.37 * strike,
             (2, 4) => 0.12 * strike,
             (2, 1) => 0.28 * gather_heal + 1.51 * send_heal,
             (2, 3) => 1.84 * ward,
@@ -655,6 +692,7 @@ impl Motion {
                 * z(0.15 * draw - 0.12 * strike + 0.33 * gather)
         };
         let raised = match action {
+            (_, 5) => 1.16 * draw + 1.28 * strike,
             (0, 0) => 1.63 * draw + 0.89 * strike,
             (0, 1) => 1.20 * strike,
             (0, 4) => 1.45 * strike,
@@ -682,7 +720,9 @@ impl Motion {
         q[9] = q[9].slerp(y(clip[12] * 0.52), blend);
         // Windup, release and recovery use the same direction at their
         // shared boundary, including a cast interrupted before release.
-        let slash = if releasing {
+        let slash = if basic {
+            ramp((attack - 0.25) / 0.39)
+        } else if releasing {
             ramp((attack - 0.03) / 0.29)
         } else {
             0.
@@ -693,7 +733,12 @@ impl Motion {
             vec3(-0.115, 0.99, 0.025)
         };
         let target = match (p.class, p.ability) {
-            (0, 0) => vec3(
+            (1 | 2, 5) => vec3(
+                -0.76 + 1.51 * slash,
+                0.87 - 1.04 * slash,
+                0.12 + 0.99 * (slash * PI).sin(),
+            ),
+            (0, 0 | 5) => vec3(
                 -0.94 + 1.80 * slash,
                 0.68 - slash * 1.09,
                 0.64 + (slash * PI).sin() * 0.32,
@@ -1067,6 +1112,36 @@ mod tests {
             let palm = |m: &Motion| m.bone[13].transform_point3(rig.pivot[13]);
             assert!(palm(&before).distance(palm(&after)) < 0.02);
             assert!(before.hand.distance(after.hand) < 0.02);
+        }
+    }
+
+    #[test]
+    fn basic_sweeps_clear_the_shoulder_and_recover_for_each_rig() {
+        for (index, rig) in RIGS.iter().enumerate() {
+            for class in 0..=2 {
+                let mut pose = Pose {
+                    female: index == 0,
+                    slot: 14 + index * 3 + class as usize,
+                    class,
+                    ability: 5,
+                    ..Default::default()
+                };
+                let mut last = Motion::new(&pose, rig);
+                let rest = last.blade;
+                let mut travel = 0f32;
+                for frame in 1..=80 {
+                    pose.time = frame as f32 / 120.;
+                    pose.cast = (1. - pose.time / 0.62).max(0.);
+                    let m = Motion::new(&pose, rig);
+                    assert!(
+                        m.hand.distance(last.hand) < 0.15 && m.blade.distance(last.blade) < 0.40,
+                        "rig {index} class {class} frame {frame}"
+                    );
+                    travel = travel.max(m.blade.distance(rest));
+                    last = m;
+                }
+                assert!(travel > 0.5 && last.blade.distance(rest) < 0.15);
+            }
         }
     }
 

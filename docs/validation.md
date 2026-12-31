@@ -1,10 +1,10 @@
 # Windows x64 validation
 
-Medieval Heroes 0.6.0 was tested on Windows x64 with Rust 1.97.1 MSVC, SDL3 and wgpu Vulkan on a GeForce RTX 5060 Ti. Native Linux and macOS testing remains outstanding.
+Medieval Heroes 0.7.0 was tested on Windows x64 with Rust 1.97.1 MSVC, SDL3 and wgpu Vulkan on a GeForce RTX 5060 Ti. Native Linux and macOS testing remains outstanding.
 
 ## Reproduce the checks
 
-Run these commands from the repository root on a graphical desktop. Including ignored tests enables the longer match sweep. The 0.6 run uses the default 100 matched seeds. Set `$env:MH_SEEDS` in PowerShell to change the size of the matched experiment.
+Run these commands from the repository root on a graphical desktop. Including ignored tests enables the longer match sweep. The 0.7 run uses the default 100 matched seeds. Set `$env:MH_SEEDS` in PowerShell to change the size of the matched experiment.
 
 ```sh
 cargo fmt --all -- --check
@@ -14,11 +14,42 @@ cargo run --release --locked -- --qa --qa-audio --silent
 cargo run --release --locked -- --benchmark
 ```
 
-All 95 tests passed, including 66 library checks and 29 application checks. Formatting and Clippy passed with warnings treated as errors. The checks exercise 231 translation entries and hit testing from 4:3 to 32:9. A test at 240 updates per second checks that the countdown consumes a tapped ability and jumping interrupts an active Frostbolt. The simulation suite separately covers walking, class movement, stuns, cover, projectile travel, blocked healing, flame zones, freezes, shattering, collision, respawn waves and team objectives.
+All 100 tests passed, including 70 library checks and 30 application checks. Formatting and Clippy passed with warnings treated as errors. The checks exercise 233 translation entries and hit testing from 4:3 to 32:9. A test at 240 updates per second checks that the countdown consumes a tapped ability and jumping interrupts an active Frostbolt. The simulation suite separately covers walking, class movement, stuns, cover, projectile travel, blocked healing, flame zones, freezes, shattering, collision, respawn waves and team objectives.
 
 The character checks exercise 512 seeded falls, recovery after a camera cut, pose continuity, lock length, inertia at 30, 60 and 120 Hz and foot contact. Simulation and UI checks cover confirmation by Space or click, waiting past a wave, dropping a carried flag on death, and turning off the alert and ambient channels independently.
 
 The [audio tests](../src/audio/tests.rs) compare the samples for each flag event on both sides from different distances and angles. They also test competing thefts, the full 48-voice transient pool, arrival time, obstruction, pitch and an idle player hearing bot combat with the other three buses switched off.
+
+## Carrier pressure in 0.7
+
+Run `cargo test --release --lib carrier_pressure -- --ignored --nocapture`. A stationary warrior in the first bot seat carries the enemy flag. Two to four mages repeatedly launch Fireball from 12 m away. Zero, one or two live priest bots can support the runner. Each cell uses the same 60 Normal seeds, with a 40-second limit. The target stays still and never counters. These are controlled damage tests.
+
+| Fire mages | Kills without support | Kills with one priest | Kills with two priests | Mean time with two priests, capped at 40 s |
+| --- | --- | --- | --- | --- |
+| 2 | 60 | 60 | 0 | 40.0 s |
+| 3 | 60 | 60 | 18 | 36.8 s |
+| 4 | 60 | 60 | 60 | 14.5 s |
+
+Under 0.6 rules even four mages scored zero kills against two priests. The new carrier rule reduces healing received to 61% and changes shield mitigation from 60% to 30%. Four attackers now take 7.5 seconds on average against an unsupported carrier and 10.5 seconds against one escort.
+
+The 100 live escort games produced 397 scores, 6 timeouts and 5 draws. With a 10-minute limit the same seeds produced 21 draws. At least one priest was in range and sight in 187,658 of 256,479 carrier samples (73.2%). Priests accounted for 9 of 1,620 pickups. The last 200 ms sample before a carrier death showed zero, one and two priests in reach for 431, 401 and 387 deaths respectively. Each group accounted for 68,821, 80,029 and 107,629 samples. Coverage does not guarantee available mana, ready spells or protection at the exact moment of death.
+
+The 1,300 matched simulations on 100 seeds produced 62 Frost and 56 Fire wins with the objective script and 85 Frost and 87 Fire wins under bot control of the local slot. Switching from two to three priests changed wins from 62 to 61 for a scripted priest and 83 to 74 for a bot-controlled local priest. The default roster keeps two priests.
+
+## Scripted matches in 0.7
+
+The 1,440-match sweep runs each build at every difficulty on seeds 0–59. The script targets by distance without a camera. The tables report blue wins out of 60, with draws excluded from wins. The 720 flag matches ended with 709 score victories and 11 timeouts including 10 draws. All 720 base games reached the score limit. One had a simultaneous tie. Mean durations across builds on Normal were about 9 min 26 s in flags and 4 min 35 s in bases. Tests overlap in seeds and do not measure human win rates.
+
+| Arena | Build | Easy | Normal | Hard |
+| --- | --- | ---: | ---: | ---: |
+| Flags | Warrior | 60 | 34 | 26 |
+| Flags | Frost | 59 | 37 | 23 |
+| Flags | Fire | 57 | 34 | 25 |
+| Flags | Priest | 57 | 39 | 27 |
+| Bases | Warrior | 60 | 39 | 21 |
+| Bases | Frost | 59 | 33 | 18 |
+| Bases | Fire | 59 | 39 | 22 |
+| Bases | Priest | 57 | 37 | 15 |
 
 ## Flag escort in 0.6
 
@@ -36,7 +67,7 @@ The healing counter runs on impact, excludes self-healing, shields, passive reco
 
 Use `cargo run --locked --release -- --escort` for a staged eight-second close-up in `qa/escort`. A wounded player retreats across the river, with the other combatants held back. The AI priest chooses its movement, shield and heals. The replay test checks the actual Ward and Heal effects, flag possession and closing distance. Additional motion checks sample shortest-arc turns at 30, 60 and 120 Hz and track staff continuity through healing and landing. Spell effects follow the animated wrist and weapon tip.
 
-## Scripted matches
+## Historical scripted matches in 0.6
 
 The 840-match sweep samples every build and difficulty with seeds 0–59 in capture the flag and 0–9 in bases. The scripted side won 233/240 Easy, 164/240 Normal and 124/240 Hard flag games. Of 720 flag matches, 715 reached three captures and 5 timed out, including 2 draws. All 120 base matches reached the score goal.
 
@@ -79,7 +110,7 @@ The warrior experiment replaces one warrior in a rotating seat (1, 4, 7 or 8) wi
 
 ## Rendering and audio review
 
-The packaged Windows executable ran `--qa --qa-audio` with the SDL dummy driver. It wrote 63 GPU frames into `qa` at fixed simulation steps without writing preferences. The first SDL surface appeared after 115 ms and the first GPU presentation after 1.72 s, excluding OS process startup. SDL accepted 92,670 stereo frames. Hardware output levels and device latency were not measured.
+The packaged Windows executable ran `--qa --qa-audio` with the SDL dummy driver. It wrote 70 GPU frames into `qa` at fixed simulation steps without writing preferences. The first SDL surface appeared after 53 ms and the first GPU presentation after 985 ms, excluding OS process startup. SDL accepted 89,159 stereo frames. Hardware output levels and device latency were not measured.
 
 | Scene | Review |
 | --- | --- |
@@ -101,6 +132,8 @@ Run `cargo run --locked --release -- --replay` to capture a 60-second Spanish wa
 ```sh
 ffmpeg -framerate 30 -i qa/replay/%05d.png -f f32le -ar 24000 -ac 2 -i qa/replay/mix.f32 -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p -c:a aac -ar 48000 -b:a 160k -movflags +faststart -shortest preview.mp4
 ```
+
+Review `staff-draw.png`, `staff-hit.png`, `staff-recover.png` and their sword counterparts for reach and impact timing. Check `overlook.png` for the drop from the southern plateau to the central lanes.
 
 ## Locomotion review
 

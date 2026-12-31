@@ -2,14 +2,14 @@
 
 **An offline third-person battleground game by Pablo Medina.**
 
-Play a warrior, mage or priest in two original arenas. Pick a target, manage four abilities and a class movement skill and fight alongside AI teammates. Version 0.6 supports one local player with bots occupying every other slot. Mages choose a Frost or Fire specialization.
+Play a warrior, mage or priest in two original arenas. Pick a target, manage four abilities and a class movement skill and fight alongside AI teammates. Version 0.7 supports one local player with bots occupying every other slot. Mages choose a Frost or Fire specialization.
 
 | Battleground | Teams | Goal |
 | --- | --- | --- |
 | Crownfall Vale | 10 vs 10 | Carry the red flag back to your blue stand three times |
 | Amber Gardens | 15 vs 15 | Capture and defend five bases to earn 1,500 points |
 
-Matches last up to ten minutes. Choose Easy, Normal or Hard to change enemy decision speed and combat skill. Bots also differ within each team.
+Capture the flag lasts up to 15 minutes. Base control lasts up to 10 minutes. Choose Easy, Normal or Hard to change enemy decision speed and combat skill. Bots also differ within each team.
 
 ## Play on Windows x64
 
@@ -26,7 +26,9 @@ Select **Jugar** or **Play**. Choose a class, body, skin and eye colour, a battl
 | Warrior | Slash | Pommel | Whirl | Guard | Charge |
 | Priest | Smite | Heal | Nova | Ward | Grace Leap |
 
-**Capture the flag.** Run through either arcade to reach the opposing flag court. Both routes meet behind the wall. The objective arrow guides you through the entrances. Select an enemy 6–16 m away before using Charge. Both mage dashes raise a protective bubble.
+**Close combat.** Keep an enemy selected within 2.75 m to swing your weapon automatically. Abilities take priority. All instant abilities, including Frost Nova, can be used on the move.
+
+**Capture the flag.** The stands are 326 m apart. Run through either arcade to reach the opposing flag court. Both routes meet behind the wall. The objective arrow guides you through the entrances. Select an enemy 6–16 m away before using Charge. Both mage dashes raise a protective bubble.
 
 **Playing support.** Each team in Crownfall Vale has two priests, including the player if they choose Priest. Bot priests trail the flanking and central groups. When a teammate steals the flag, the priests switch to escort duty and prioritize that runner for shields and healing. If the attack collapses they regroup on their own side. You still control your own movement and can carry the flag as any class. Heal costs 20 mana, Nova costs 28, Ward costs 16 and Grace Leap costs 12. Watch the blue resource bar and the costs on the spell icons. Smite stays available at zero mana.
 
@@ -37,7 +39,8 @@ On defeat, the camera stays with your fallen hero. Press **Space** or click **Re
 | W A S D | Move relative to the camera |
 | Hold right mouse and drag, or use the arrow keys | Orbit and tilt |
 | Mouse wheel | Zoom |
-| Tab | Select the nearest enemy, then cycle by distance |
+| Tab | Cycle visible enemies in ability range |
+| Ctrl + Tab | Cycle visible allies in support range as a priest |
 | Left click | Select a hero or nameplate, or trigger an ability |
 | F1 | Target yourself |
 | 1 through 4 | Use class abilities. Hold to repeat |
